@@ -1,3 +1,5 @@
+mod core_archive;
+
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
@@ -100,7 +102,7 @@ impl Extension for ExtensionStruct {
         state: State,
         builder: ExtensionRouteBuilder,
     ) -> ExtensionRouteBuilder {
-        builder.add_admin_api_router(|router| {
+        core_archive::mount(builder, &state).add_admin_api_router(|router| {
             router.nest(
                 "/extensions/dev.tomaxikz.extensioncore/settings",
                 OpenApiRouter::new()

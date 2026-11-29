@@ -15,7 +15,7 @@ function Settings() {
 class Example extends Extension {
   private registered = false;
   public cardConfigurationPage = () => (
-    <>{!this.registered && <CoreNotice />}<Settings /></>
+    <>{!this.registered && <CoreNotice packageName={this.packageName} />}<Settings /></>
   );
 
   public initialize(ctx: ExtensionContext) {

@@ -1,17 +1,17 @@
-import { Anchor, Button, Group, Paper, Stack, Text } from "@mantine/core";
-import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router";
-import { CORE } from "./contract";
-import { latestCore, newerCore } from "./coreRelease";
-import { CoreInstallButton } from "./CoreInstallButton";
-import { health } from "./inventory";
-import { useInventory } from "./useInventory";
+import { Anchor, Button, Group, Paper, Stack, Text } from '@mantine/core';
+import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router';
+import { CORE } from './contract';
+import { CoreInstallButton } from './CoreInstallButton';
+import { latestCore, newerCore } from './coreRelease';
+import { health } from './inventory';
+import { useInventory } from './useInventory';
 
 export function CoreUpdates({ home = false }: { home?: boolean }) {
   const { list, status, canRead, canManage } = useInventory();
   const installed = list.data?.extensions.find((e) => e.packageName === CORE)?.version;
   const latest = useQuery({
-    queryKey: ["tomaxikz", "latest-core"],
+    queryKey: ['tomaxikz', 'latest-core'],
     queryFn: ({ signal }) => latestCore(signal),
     enabled: canRead && !!installed,
     staleTime: 15 * 60000,
@@ -22,13 +22,13 @@ export function CoreUpdates({ home = false }: { home?: boolean }) {
   const update = latest.data && newerCore(installed, latest.data.version);
   if (!home)
     return update ? (
-      <Anchor component={Link} to="/admin/tomaxikz-manager">
+      <Anchor component={Link} to='/admin/tomaxikz-manager'>
         Extension Core {latest.data?.version} available · Open Manager
       </Anchor>
     ) : null;
   const state = list.data && health(CORE, list.data, status.data, true);
   const canStage =
-    state === "Ready" &&
+    state === 'Ready' &&
     canManage &&
     !list.data?.managementDisabled &&
     !!status.data &&
@@ -36,15 +36,11 @@ export function CoreUpdates({ home = false }: { home?: boolean }) {
     !status.isError &&
     !list.isError;
   return (
-    <Paper withBorder p="md" mt="md">
-      <Stack gap="xs">
-        <Group justify="space-between">
+    <Paper withBorder p='md' mt='md'>
+      <Stack gap='xs'>
+        <Group justify='space-between'>
           <strong>Extension Core {installed}</strong>
-          <Button
-            variant="subtle"
-            loading={latest.isFetching}
-            onClick={() => void latest.refetch()}
-          >
+          <Button variant='subtle' loading={latest.isFetching} onClick={() => void latest.refetch()}>
             Check for updates
           </Button>
         </Group>
@@ -52,23 +48,22 @@ export function CoreUpdates({ home = false }: { home?: boolean }) {
           <Text>Could not check GitHub for the latest Core release.</Text>
         ) : latest.data ? (
           <Text>
-            {update
-              ? "Available version: " + latest.data.version
-              : "You are running the latest release or newer."}
+            {update ? 'Available version: ' + latest.data.version : 'You are running the latest release or newer.'}
           </Text>
         ) : (
           <Text>Checking GitHub…</Text>
         )}
         {update && canStage && !latest.isError && (
           <CoreInstallButton
-            label={"Update to " + latest.data?.version}
+            label={'Update to ' + latest.data?.version}
+            packageName={CORE}
             expectedVersion={latest.data?.version}
             onStaged={() => void status.refetch()}
           />
         )}
-        {state && state !== "Ready" && <Text>{state}</Text>}
-        {canManage && (state !== "Ready" || update) && (
-          <Anchor component={Link} to="/admin/extensions">
+        {state && state !== 'Ready' && <Text>{state}</Text>}
+        {canManage && (state !== 'Ready' || update) && (
+          <Anchor component={Link} to='/admin/extensions'>
             Manage rebuild and restart
           </Anchor>
         )}

@@ -10,7 +10,7 @@ import { health } from './inventory';
 import { useInventory } from './useInventory';
 
 // Mount only when registerSettings returned false.
-export function CoreNotice() {
+export function CoreNotice({ packageName }: { packageName: string }) {
   const { list, status, canRead, canManage } = useInventory();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -52,7 +52,7 @@ export function CoreNotice() {
           ? 'Core is installed but its registration API is unavailable.'
           : missing
             ? staged
-              ? 'Core is staged. Rebuild and restart the panel to activate it.'
+              ? 'Core was uploaded and the panel rebuild was requested.'
               : 'Extension Core is missing.'
             : state;
   return (
@@ -62,7 +62,8 @@ export function CoreNotice() {
         {canUpload && (
           <>
             <CoreInstallButton
-              label='Install Extension Core'
+              label='Install Extension Core and rebuild'
+              packageName={packageName}
               onStaged={() => {
                 setStaged(true);
                 void status.refetch();

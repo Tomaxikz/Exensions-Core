@@ -49,11 +49,13 @@ If registration is unavailable, use the extension card’s Configure action. Che
 
 ## Shared installer and starter
 
-Copy `Src/frontend/src/sdk/` into the consuming extension's frontend source and import `registerSettings` and `CoreNotice` from that local copy. Add js-sha256 0.11.1 to the consuming frontend dependencies for checksum verification on HTTP LAN panels. The helper runs even on panels without Core. The complete example in `Src/starter/index.tsx` shows the extension card, permission check and registration. Pass the backend package name for health reporting. When registration returns false, mount CoreNotice above your existing settings. The notice uses the panel inventory and staging API, preserves license review, and links to the panel's rebuild and restart controls.
+Copy `Src/frontend/src/sdk/` into the consuming extension's frontend source and import `registerSettings` and `CoreNotice` from that local copy. Add js-sha256 0.11.1 to the consuming frontend dependencies for checksum verification on HTTP LAN panels. The helper runs even on panels without Core. The complete example in `Src/starter/index.tsx` shows the extension card, permission check and registration. Pass the backend package name for health reporting. When registration returns false, mount CoreNotice above your existing settings. Pass the consuming extension's dotted package name to CoreNotice. Bundle Src/src/core_archive.rs as a backend module and call core_archive::mount(builder, &state) in initialize_router. The module uses shared, serde, utoipa, utoipa-axum, axum, sha2 and hex workspace dependencies.
+
+On a panel with web extension management, **Install Extension Core and rebuild** requests the latest stable Core ZIP from this authenticated panel route. The backend downloads from the fixed GitHub repository and checks the published size and SHA-256 digest. The browser submits the returned ZIP to the panel’s extension upload endpoint, prompts for any required license acceptance, and requests a normal rebuild after successful upload. Panel extensions shows the build status.
 
 ## Updating Core
 
-Open Tomaxikz Manager → Home to see the installed version and check the latest stable GitHub release. Administrators with extension-management permissions can stage a newer release from Home, then finish the rebuild and restart through panel extensions. The SDK verifies the downloaded archive against the SHA-256 digest on the release asset. Consumer settings can mount `<CoreUpdates />` for an update notice that links to Home.
+Open Tomaxikz Manager → Home to see the installed version and check the latest stable GitHub release. Administrators with extension-management permissions can upload a newer release and start its rebuild from Home. Follow progress in panel extensions. The panel verifies the downloaded archive against the SHA-256 digest on the release asset. Consumer settings can mount `<CoreUpdates />` for an update notice that links to Home.
 
 ## Publishing release information
 
