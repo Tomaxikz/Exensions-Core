@@ -23,11 +23,6 @@ class Example extends Extension {
       name: 'Example', slug: 'example', packageName: this.packageName, permission,
       icon: faPuzzlePiece, component: Settings, dedicatedPath: '/example',
     });
-    if (!this.registered) {
-      ctx.extensionRegistry.routes.addAdminRoute({
-        path: '/example', name: 'Example', permission, element: this.cardConfigurationPage,
-      });
-    }
   }
 }
 export default new Example();
