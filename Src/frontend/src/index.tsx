@@ -12,6 +12,9 @@ import type { Registration } from './sdk/contract';
 import { Catalog, Health } from './Ecosystem';
 import { CoreUpdates } from './sdk/CoreUpdates';
 
+import { CapabilityRegistry } from './capabilityRegistry';
+import type { Provider } from './sdk/capabilities';
+
 const base = '/tomaxikz-manager';
 const flag = 'dedicated_admin_routes';
 const title = 'Tomaxikz Manager';
@@ -44,6 +47,16 @@ function ManagerHome({ enabled }: { enabled: boolean }) {
 }
 
 class ExtensionCore extends Extension {
+  private readonly capabilities = new CapabilityRegistry();
+
+  public registerCapabilityV1(key: string, provider: Provider): boolean {
+    return typeof this.getIndexVariable(flag) === 'boolean' && this.capabilities.register(key, provider);
+  }
+
+  public getCapabilitiesV1(key: string): Provider[] {
+    return this.capabilities.list(key);
+  }
+
   private entries = new Map<string, Registration>();
 
   public cardConfigurationPage = () => <Link to={'/admin' + base}>Open Tomaxikz Manager</Link>;

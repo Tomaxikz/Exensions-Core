@@ -1,6 +1,6 @@
 [package]
 name = "dev_tomaxikz_extensioncore"
-version = "0.1.2"
+version = "0.1.3"
 description = "Admin settings, extension health, and release checks for Tomaxikz extensions."
 authors = ["Tomaxikz"]
 edition.workspace = true

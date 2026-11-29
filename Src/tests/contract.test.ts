@@ -39,3 +39,23 @@ test('selects the newest compatible update and rejects invalid release data', ()
   assert.equal(available(releases,'1.5.0','1.3.0','0.1.0'),undefined);
   assert.equal(feedSchema.safeParse({packages:{[CORE]:[{...base,version:'oops'}]}}).success,false);
 });
+
+import { CapabilityRegistry } from '../frontend/src/capabilityRegistry';
+import { FILE_EDITOR_CAPABILITY, getCapabilities, registerCapability } from '../frontend/src/sdk/capabilities';
+
+test('file editors are optional and discoverable even when the host initialized first', () => {
+  const registry = new CapabilityRegistry();
+  const ctx = context({packageName: CORE, registerCapabilityV1: registry.register.bind(registry), getCapabilitiesV1: registry.list.bind(registry)});
+  const editor = {id:'dev.example.ini', label:'INI', matches:(path:string)=>/\.ini$/i.test(path), component:()=>null};
+  assert.deepEqual(getCapabilities(context(), FILE_EDITOR_CAPABILITY), []);
+  assert.equal(registerCapability(context({packageName:CORE}), FILE_EDITOR_CAPABILITY, editor), false);
+  assert.deepEqual(getCapabilities(ctx, FILE_EDITOR_CAPABILITY), []);
+  assert.equal(registerCapability(ctx, FILE_EDITOR_CAPABILITY, editor), true);
+  assert.equal(registerCapability(ctx, FILE_EDITOR_CAPABILITY, {...editor, label:'Duplicate'}), false);
+  assert.equal(registry.register('another.host/widget/v1', editor), true);
+  assert.equal(registry.register(FILE_EDITOR_CAPABILITY.key, {id:'malformed'}),true);
+  const matches = getCapabilities(ctx, {...FILE_EDITOR_CAPABILITY}).filter(e=>e.matches('/config/settings.INI'));
+  assert.deepEqual(matches,[editor]);
+  matches.pop();
+  assert.deepEqual(getCapabilities(ctx, FILE_EDITOR_CAPABILITY),[editor]);
+});

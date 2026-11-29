@@ -74,3 +74,22 @@ Publish releases.json at the configured feed URL. The manager checks it when Hom
 Core selects the newest upgrade compatible with both running versions. For Core itself the core range describes versions eligible to upgrade. Keep the feed empty until a release exists.
 
 To run the contract suite in the Calagopus frontend workspace, place this source tree under that workspace (or install tsx, semver and zod locally), then run `tsx --test Src/tests/contract.test.ts` from the repository root.
+
+## Extending another extension
+
+A host extension can publish a versioned capability describing the providers it can embed. Extension Core stores providers under the capability's string key, so separate bundled SDK copies interoperate and third-party capabilities can use their own namespace. Core 0.1.3 introduces this API.
+
+For file editors, import `FILE_EDITOR_CAPABILITY`, `registerCapability` and `getCapabilities` from the bundled `sdk/capabilities.ts`. During initialization, register a provider using your package name as its ID:
+
+```tsx
+registerCapability(ctx, FILE_EDITOR_CAPABILITY, {
+  id: this.packageName,
+  label: 'Config Editor',
+  matches: path => /\.ini$/i.test(path),
+  component: EmbeddedIniEditor,
+});
+```
+
+The component receives the panel's FileEditorStringContentProps. Respect the host's read-only state, current content, file path and dirty tracking. The host looks up providers when presenting its open actions so that providers initialized later are visible. A missing or older Core yields an empty list. Registration returns false if another provider already owns the same ID under that key.
+
+To define another integration, export a `Capability<YourProvider>` with a stable key such as `your.package.name/feature/v1` and an `accepts` type guard describing the required fields. Consumers call `getCapabilities(ctx, capability)`; providers call `registerCapability(ctx, capability, provider)`. Both extensions keep their existing permission checks.
