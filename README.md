@@ -1,0 +1,72 @@
+# Extension Core
+
+Extension Core adds Tomaxikz Manager to the Calagopus admin sidebar. Open the manager to configure an installed extension using its named tab. Home contains the panel-wide **Create dedicated admin routes for extensions** switch. It defaults to off. Saving requires the panel's settings.update permission and reloads the admin page so the sidebar picks up the new routes.
+
+## Installation and packaging
+
+Target panel version 1.3.x (metadata also permits compatible 1.x updates). Upload the release asset `dev_tomaxikz_extensioncore.c7s.zip` under Admin → Extensions and complete the panel's rebuild and restart flow. To create the asset from the repository root, run:
+
+```sh
+stage=$(mktemp -d)
+mkdir -p "$stage/backend" "$stage/frontend"
+cp Src/Metadata.toml "$stage/"
+cp -r Src/Cargo.toml Src/src "$stage/backend/"
+cp -r Src/frontend/package.json Src/frontend/src "$stage/frontend/"
+(cd "$stage" && zip -qr extension.c7s.zip Metadata.toml backend frontend)
+mv "$stage/extension.c7s.zip" Exported/dev_tomaxikz_extensioncore.c7s.zip
+rm -r "$stage"
+```
+
+## Register an extension
+
+In your frontend extension's initialize method, locate the Core instance by package name. Calagopus populates the instances before initialization, so this works in either initialization order. Use the settings component itself and the permission that governs access to it. Its backend endpoints must continue checking permissions. Pass a function component, or a function wrapping a lazy settings component.
+
+```tsx
+type CoreV1 = Extension & {
+  registerSettingsV1(entry: {
+    slug: string;
+    name: string;
+    component: React.ComponentType;
+    permission: string;
+    icon?: IconLike;
+    dedicatedPath?: string;
+  }): boolean;
+};
+
+const core = ctx.extensions.find((ext) => ext.packageName === 'dev.tomaxikz.extensioncore') as Partial<CoreV1> | undefined;
+const registered = core?.registerSettingsV1?.({
+  slug: 'player-manager',
+  name: 'Player Manager',
+  component: PlayerManagerSettings,
+  dedicatedPath: '/player-manager',
+  permission: 'extensions.*', // Use the permission on the existing settings route.
+}) === true;
+```
+
+Import Extension from shared. IconLike is the panel type from @/elements/data-display/Icon.tsx. Register once per initialization with a unique lowercase kebab-case slug. The manager tab is available at `/admin/tomaxikz-manager/<slug>`. With dedicated routes enabled the same component also appears at `/admin/tomaxikz/<slug>`. An optional dedicatedPath preserves an existing single-segment admin URL. Core owns both registrations. When registration succeeds, omit the legacy settings route and its sidebar entry. Keep any unrelated routes.
+
+If registration is unavailable, keep the extension's own settings page accessible. Check the panel's installed extension list before offering installation. For an absent Core, show a missing-Core notice and an admin install button using the published GitHub release asset and Calagopus extension-management flow. For a disabled Core, pending rebuild, or incompatible version, show the corresponding action. The publisher will supply the asset URL after the first release.
+
+## Shared installer and starter
+
+Copy `Src/frontend/src/sdk/` into the consuming extension's frontend source and import `registerSettings` and `CoreNotice` from that local copy. The helper runs even on panels without Core. The complete example in `Src/starter/index.tsx` shows the fallback route, extension card, permission check and registration. Pass the backend package name for health reporting. When registration returns false, mount CoreNotice above your existing settings. The notice uses the panel inventory and staging API, preserves license review, and links to the panel's rebuild and restart controls.
+
+## Publishing release information
+
+Replace PLACEHOLDER_OWNER in the SDK's contract.ts and in catalog.ts, and confirm each catalog repository slug. Republish consumers with the updated SDK. The placeholders suppress external requests until configured. The installer expects the packaged release ZIP. If a browser cannot fetch the GitHub asset, its download link supports the panel's manual upload workflow.
+
+Publish releases.json at the configured feed URL. The manager checks it when Home opens and hourly while visible, and Refresh checks immediately. For each package, append entries like this:
+
+```json
+{
+  "version": "0.2.0",
+  "panel": "^1.3.0",
+  "core": ">=0.1.0",
+  "changelog": "Describe the changes in this release.",
+  "url": "https://github.com/PLACEHOLDER_OWNER/extension-core/releases/tag/v0.2.0"
+}
+```
+
+Core selects the newest upgrade compatible with both running versions. For Core itself the core range describes versions eligible to upgrade. Keep the feed empty until a release exists.
+
+To run the contract suite in the Calagopus frontend workspace, place this source tree under that workspace (or install tsx, semver and zod locally), then run `tsx --test Src/tests/contract.test.ts` from the repository root.
