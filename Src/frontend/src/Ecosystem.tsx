@@ -56,7 +56,7 @@ export function Health({ entries }: { entries: Registration[] }) {
       const extension = inventory.extensions.find((e) => e.packageName === id);
       const pending = status.data?.pendingExtensions.find((e) => e.packageName === id);
       const state = health(id, inventory, status.data, id === CORE || !!entry);
-      const releases = feed.data?.packages[id] ?? [];
+      const releases = id === CORE ? [] : (feed.data?.packages[id] ?? []);
       const update =
         extension &&
         coreVersion &&
@@ -100,7 +100,7 @@ export function Health({ entries }: { entries: Registration[] }) {
       )}
       {!published(feedUrl) ? (
         <Text size='sm' c='dimmed'>
-          Update checks will start when the release feed is published.
+          Update checks for other extensions will start when their release feed is published.
         </Text>
       ) : feed.isError ? (
         <Text>Release feed unavailable.</Text>

@@ -10,6 +10,7 @@ import { useAdminCan } from '@/plugins/usePermissions.ts';
 import { useToast } from '@/providers/ToastProvider.tsx';
 import type { Registration } from './sdk/contract';
 import { Catalog, Health } from './Ecosystem';
+import { CoreUpdates } from './sdk/CoreUpdates';
 
 const base = '/tomaxikz-manager';
 const flag = 'dedicated_admin_routes';
@@ -84,6 +85,7 @@ class ExtensionCore extends Extension {
                 element: (
                   <>
                     <ManagerHome enabled={enabled === true} />
+                    <CoreUpdates home />
                     <Health entries={entries()} />
                   </>
                 ),

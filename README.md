@@ -51,6 +51,10 @@ If registration is unavailable, keep the extension's own settings page accessibl
 
 Copy `Src/frontend/src/sdk/` into the consuming extension's frontend source and import `registerSettings` and `CoreNotice` from that local copy. The helper runs even on panels without Core. The complete example in `Src/starter/index.tsx` shows the fallback route, extension card, permission check and registration. Pass the backend package name for health reporting. When registration returns false, mount CoreNotice above your existing settings. The notice uses the panel inventory and staging API, preserves license review, and links to the panel's rebuild and restart controls.
 
+## Updating Core
+
+Open Tomaxikz Manager → Home to see the installed version and check the latest stable GitHub release. Administrators with extension-management permissions can stage a newer release from Home, then finish the rebuild and restart through panel extensions. The SDK verifies the downloaded archive against the SHA-256 digest on the release asset. Consumer settings can mount `<CoreUpdates />` for an update notice that links to Home.
+
 ## Publishing release information
 
 The SDK uses the latest published Core archive at https://github.com/Tomaxikz/Exensions-Core/releases/latest/download/dev_tomaxikz_extensioncore.c7s.zip. Configure the remaining catalog repository URLs in catalog.ts before publishing the catalog. Republish consumers with the updated SDK. The placeholders suppress external requests until configured. The installer expects the packaged release ZIP. If a browser cannot fetch the GitHub asset, its download link supports the panel's manual upload workflow.
