@@ -1,0 +1,70 @@
+name: Release Extension Core
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'Exported/**'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      ARCHIVE: Exported/dev_tomaxikz_extensioncore.c7s.zip
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Read version from exported archive
+        id: package
+        shell: python
+        run: |
+          import os
+          import re
+          import tomllib
+          from zipfile import ZipFile
+
+          with ZipFile(os.environ["ARCHIVE"]) as archive:
+              package = tomllib.loads(archive.read("backend/Cargo.toml").decode())["package"]
+          version = package["version"]
+          number = r"(?:0|[1-9][0-9]*)"
+          identifier = r"[0-9A-Za-z-]+"
+          prerelease = rf"(?:{number}|[0-9]*[A-Za-z-][0-9A-Za-z-]*)"
+          pattern = rf"{number}\.{number}\.{number}(?:-({prerelease}(?:\.{prerelease})*))?(?:\+{identifier}(?:\.{identifier})*)?"
+          match = re.fullmatch(pattern, version)
+          if package["name"] != "dev_tomaxikz_extensioncore" or not match:
+              raise SystemExit("Expected an Extension Core archive with a semantic package version")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              print(f"tag=v{version}", file=output)
+              print(f"prerelease={str(bool(match[1])).lower()}", file=output)
+
+      - name: Publish the exported file
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.package.outputs.tag }}
+          PRERELEASE: ${{ steps.package.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          asset=$(basename "$ARCHIVE")
+          if draft=$(gh release view "$TAG" --json isDraft --jq '.isDraft'); then
+            if [[ "$draft" == true ]]; then
+              gh release upload "$TAG" "$ARCHIVE" --clobber
+              gh release edit "$TAG" --draft=false --prerelease="$PRERELEASE"
+            else
+              gh release download "$TAG" --pattern "$asset" --dir "$RUNNER_TEMP"
+              if ! cmp -s "$ARCHIVE" "$RUNNER_TEMP/$asset"; then
+                echo "::error::The published asset differs. Bump the package version and export again."
+                exit 1
+              fi
+              echo "$TAG already contains this archive."
+            fi
+          else
+            gh release create "$TAG" "$ARCHIVE" --target "$GITHUB_SHA" \
+              --title "$TAG" --generate-notes --prerelease="$PRERELEASE"
+          fi
