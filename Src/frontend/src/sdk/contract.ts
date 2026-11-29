@@ -4,7 +4,7 @@ import type { IconLike } from '@/elements/data-display/Icon.tsx';
 
 export const CORE = 'dev.tomaxikz.extensioncore';
 export const CORE_ASSET =
-  'https://github.com/PLACEHOLDER_OWNER/extension-core/releases/latest/download/dev_tomaxikz_extensioncore.c7s.zip';
+  'https://github.com/Tomaxikz/Exensions-Core/releases/latest/download/dev_tomaxikz_extensioncore.c7s.zip';
 
 export function published(url: string) {
   return url.startsWith('https://') && !url.includes('PLACEHOLDER');

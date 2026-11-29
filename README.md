@@ -45,7 +45,7 @@ const registered = core?.registerSettingsV1?.({
 
 Import Extension from shared. IconLike is the panel type from @/elements/data-display/Icon.tsx. Register once per initialization with a unique lowercase kebab-case slug. The manager tab is available at `/admin/tomaxikz-manager/<slug>`. With dedicated routes enabled the same component also appears at `/admin/tomaxikz/<slug>`. An optional dedicatedPath preserves an existing single-segment admin URL. Core owns both registrations. When registration succeeds, omit the legacy settings route and its sidebar entry. Keep any unrelated routes.
 
-If registration is unavailable, keep the extension's own settings page accessible. Check the panel's installed extension list before offering installation. For an absent Core, show a missing-Core notice and an admin install button using the published GitHub release asset and Calagopus extension-management flow. For a disabled Core, pending rebuild, or incompatible version, show the corresponding action. The publisher will supply the asset URL after the first release.
+If registration is unavailable, keep the extension's own settings page accessible. Check the panel's installed extension list before offering installation. For an absent Core, show a missing-Core notice and an admin install button using the published GitHub release asset and Calagopus extension-management flow. For a disabled Core, pending rebuild, or incompatible version, show the corresponding action. Use the latest-release download URL in the shared SDK for every install.
 
 ## Shared installer and starter
 
@@ -53,7 +53,7 @@ Copy `Src/frontend/src/sdk/` into the consuming extension's frontend source and 
 
 ## Publishing release information
 
-Replace PLACEHOLDER_OWNER in the SDK's contract.ts and in catalog.ts, and confirm each catalog repository slug. Republish consumers with the updated SDK. The placeholders suppress external requests until configured. The installer expects the packaged release ZIP. If a browser cannot fetch the GitHub asset, its download link supports the panel's manual upload workflow.
+The SDK uses the latest published Core archive at https://github.com/Tomaxikz/Exensions-Core/releases/latest/download/dev_tomaxikz_extensioncore.c7s.zip. Configure the remaining catalog repository URLs in catalog.ts before publishing the catalog. Republish consumers with the updated SDK. The placeholders suppress external requests until configured. The installer expects the packaged release ZIP. If a browser cannot fetch the GitHub asset, its download link supports the panel's manual upload workflow.
 
 Publish releases.json at the configured feed URL. The manager checks it when Home opens and hourly while visible, and Refresh checks immediately. For each package, append entries like this:
 
