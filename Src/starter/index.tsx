@@ -26,3 +26,13 @@ class Example extends Extension {
   }
 }
 export default new Example();
+
+// Sharing with other extensions (optional). See "Sharing parts between extensions" in the README.
+//
+//   import { declarePartUse, FILE_EDITOR, getParts, providePart } from './sdk/parts';
+//
+//   providePart(ctx, FILE_EDITOR, { id: this.packageName, label: 'Example', value: { matches, component } });
+//   declarePartUse(ctx, FILE_EDITOR, this.packageName);
+//   const editors = getParts(ctx, FILE_EDITOR);
+//
+// Each call returns false or an empty list when Core or the other extension is not installed.

@@ -77,21 +77,66 @@ Core selects the newest upgrade compatible with both running versions. For Core 
 
 To run the contract suite in the Calagopus frontend workspace, place this source tree under that workspace (or install tsx, semver and zod locally), then run `tsx --test Src/tests/contract.test.ts` from the repository root.
 
-## Extending another extension
+## Sharing parts between extensions
 
-A host extension can publish a versioned capability describing the providers it can embed. Extension Core stores providers under the capability's string key, so separate bundled SDK copies interoperate and third-party capabilities can use their own namespace. Core 0.1.3 introduces this API.
+Extensions never import each other. An extension offers a **part** (a component, a function or plain data) under a string key, and any other extension can ask Extension Core for it. If Core, the other extension or the part is missing, the calls return `false` or an empty list. Nothing throws and nothing fails at build time, so an integration that is not available simply does not appear.
 
-For file editors, import `FILE_EDITOR_CAPABILITY`, `registerCapability` and `getCapabilities` from the bundled `sdk/capabilities.ts`. During initialization, register a provider using your package name as its ID:
+Everything lives in the bundled `sdk/parts.tsx`. Copy it with the rest of `sdk/`.
+
+**Describe the part** once, with a key of the form `<owner package>/<name>/v<number>` and a type guard for its shape. Parts used by several extensions are listed at the bottom of `sdk/parts.tsx` so both sides agree:
 
 ```tsx
-registerCapability(ctx, FILE_EDITOR_CAPABILITY, {
+export const FILE_EDITOR = definePart<FileEditorPart>(
+  'dev.tomaxikz.filetools/file-editor/v1',
+  'File editors',
+  (value): value is FileEditorPart => isObject(value) && typeof value.matches === 'function' && typeof value.component === 'function',
+);
+```
+
+**Offer a part** during `initialize`, using your package name as the ID:
+
+```tsx
+providePart(ctx, FILE_EDITOR, {
   id: this.packageName,
   label: 'Config Editor',
-  matches: path => /\.ini$/i.test(path),
-  component: EmbeddedIniEditor,
+  value: { matches: (path) => /\.ini$/i.test(path), component: EmbeddedIniEditor },
 });
 ```
 
-The component receives the panel's FileEditorStringContentProps. Respect the host's read-only state, current content, file path and dirty tracking. The host looks up providers when presenting its open actions so that providers initialized later are visible. A missing or older Core yields an empty list. Registration returns false if another provider already owns the same ID under that key.
+**Use a part** from the other side. `getParts` can be called at any time; `useParts` is the React hook and re-renders when an extension provides something later. Call `declarePartUse` once during `initialize` so the Compatibility page in Tomaxikz Manager can show the connection:
 
-To define another integration, export a `Capability<YourProvider>` with a stable key such as `your.package.name/feature/v1` and an `accepts` type guard describing the required fields. Consumers call `getCapabilities(ctx, capability)`; providers call `registerCapability(ctx, capability, provider)`. Both extensions keep their existing permission checks.
+```tsx
+declarePartUse(ctx, FILE_EDITOR, this.packageName);
+
+const editors = getParts(ctx, FILE_EDITOR); // [] when nothing is available
+```
+
+**Render safely.** Wrap anything that comes from another extension in `PartBoundary`, so a crash in their component shows your fallback instead of breaking your page. For parts that are plain components, `PartSlot` renders every provider this way:
+
+```tsx
+<PartBoundary fallback={<OpenInCodeEditor />}>
+  <editor.value.component {...props} />
+</PartBoundary>
+```
+
+Hook points our extensions offer today. Each constant is exported from `sdk/parts.tsx` with its value type:
+
+| Constant | Owner | What a provider adds |
+|---|---|---|
+| `FILE_EDITOR` | File Tools | An editor for matching files, opened from the file manager |
+| `FILE_HELP` | Config Editor | Help shown beside a matching config file |
+| `PLAYER_OVERVIEW_PANEL` | Player Manager | A panel at the end of a player's Overview tab |
+| `PLUGIN_ACTION` | Plugin Manager | An action on a matching installed plugin's row |
+| `IMPORT_PANEL` | Server Importer | A card beside the Connection and Files cards |
+| `CHAT_SUGGESTION` | AI Assistant | A suggested prompt for the empty chat |
+| `THEME_PRESET` | Sylas Theme | A named color preset in the theme editor |
+| `CLIP_SOURCE` | Subway Surfers | An extra overlay clip (YouTube video ID) |
+
+Rules that keep the ecosystem stable:
+
+- Values with the wrong shape are dropped by the type guard on the reading side, so a provider cannot break a host.
+- Change a part's shape by publishing a new key (`/v2`) and keeping the old one while extensions still use it.
+- Both extensions keep their own permission checks. Core only passes values along.
+- The first provider keeps an ID. Providing a different value under the same ID returns `false`.
+
+Core 0.1.3 shipped an earlier form of this (`registerCapability` / `getCapabilities` in `sdk/capabilities.ts`). It still works and shares the same registry, and `providePart` / `getParts` fall back to it when an older Core is installed.

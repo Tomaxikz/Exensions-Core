@@ -59,3 +59,62 @@ test('file editors are optional and discoverable even when the host initialized 
   matches.pop();
   assert.deepEqual(getCapabilities(ctx, FILE_EDITOR_CAPABILITY),[editor]);
 });
+
+import { PartRegistry } from '../frontend/src/partRegistry';
+import { declarePartUse, definePart, FILE_EDITOR, getParts, providePart } from '../frontend/src/sdk/parts';
+
+const partCore = (registry: PartRegistry) => ({
+  packageName: CORE,
+  providePartV2: registry.provide.bind(registry),
+  getPartsV2: registry.list.bind(registry),
+  usePartV2: registry.use.bind(registry),
+  subscribePartsV2: registry.subscribe.bind(registry),
+  partsVersionV2: registry.currentVersion.bind(registry),
+});
+const fileEditor = { matches: (path: string) => /\.ini$/i.test(path), component: () => null };
+
+test('parts do nothing, without throwing, when Core or the other side is missing', () => {
+  const provider = { id: 'dev.example.ini', label: 'INI', value: fileEditor };
+  assert.equal(providePart(context(), FILE_EDITOR, provider), false);
+  assert.equal(providePart(context({ packageName: CORE }), FILE_EDITOR, provider), false);
+  assert.deepEqual(getParts(context(), FILE_EDITOR), []);
+  assert.equal(declarePartUse(context(), FILE_EDITOR, 'dev.example.host'), false);
+  const broken = { get extensions(): never { throw new Error('no context'); } } as unknown as ExtensionContext;
+  assert.equal(providePart(broken, FILE_EDITOR, provider), false);
+  assert.deepEqual(getParts(broken, FILE_EDITOR), []);
+});
+
+test('parts are shared through Core and checked on both sides', () => {
+  const registry = new PartRegistry();
+  const ctx = context(partCore(registry));
+  let notified = 0;
+  registry.subscribe(() => notified++);
+  const provider = { id: 'dev.example.ini', label: 'INI', value: fileEditor };
+  assert.equal(providePart(ctx, FILE_EDITOR, { ...provider, value: {} as never }), false);
+  assert.equal(providePart(ctx, FILE_EDITOR, provider), true);
+  assert.equal(providePart(ctx, FILE_EDITOR, provider), true);
+  assert.equal(providePart(ctx, FILE_EDITOR, { ...provider, value: { ...fileEditor } }), false);
+  assert.equal(registry.provide(FILE_EDITOR.key, undefined, { id: 'malformed', label: 'Bad', value: 1 }), true);
+  assert.deepEqual(getParts(ctx, FILE_EDITOR), [provider]);
+  assert.equal(declarePartUse(ctx, FILE_EDITOR, 'dev.example.host'), true);
+  assert.equal(notified, 3);
+  assert.equal(registry.currentVersion(), 3);
+  const throwing = definePart(FILE_EDITOR.key, 'Throws', (value): value is never => { throw new Error(String(value)); });
+  assert.deepEqual(getParts(ctx, throwing), []);
+  assert.deepEqual(registry.describe(), [{
+    key: FILE_EDITOR.key, title: 'File editors',
+    providers: [{ id: 'dev.example.ini', label: 'INI' }, { id: 'malformed', label: 'Bad' }],
+    users: ['dev.example.host'],
+  }]);
+});
+
+test('parts and the first capability API see the same registrations', () => {
+  const parts = new PartRegistry();
+  const old = new CapabilityRegistry(parts);
+  const oldCore = context({ packageName: CORE, registerCapabilityV1: old.register.bind(old), getCapabilitiesV1: old.list.bind(old) });
+  const provider = { id: 'dev.example.ini', label: 'INI', value: fileEditor };
+  assert.equal(providePart(oldCore, FILE_EDITOR, provider), true);
+  assert.deepEqual(getParts(oldCore, FILE_EDITOR).map(({ id, label }) => [id, label]), [['dev.example.ini', 'INI']]);
+  assert.equal(getCapabilities(oldCore, FILE_EDITOR_CAPABILITY).length, 1);
+  assert.equal(getParts(context(partCore(parts)), FILE_EDITOR).length, 1);
+});
