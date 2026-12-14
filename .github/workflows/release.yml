@@ -25,10 +25,30 @@ jobs:
         run: |
           import os
           import re
+          from pathlib import Path
           import tomllib
           from zipfile import ZipFile
 
           with ZipFile(os.environ["ARCHIVE"]) as archive:
+              expected = {
+                  "Metadata.toml": Path("Src/Metadata.toml"),
+                  "backend/LICENSE": Path("LICENSE"),
+                  "backend/Cargo.toml": Path("Src/Cargo.toml"),
+                  "frontend/package.json": Path("Src/frontend/package.json"),
+              }
+              for directory, prefix in [("Src/src", "backend/src"), ("Src/frontend/src", "frontend/src")]:
+                  root = Path(directory)
+                  for path in root.rglob("*"):
+                      if path.is_file() and path.name not in {".oxlintrc.json", "AGENTS.md"}:
+                          expected[f"{prefix}/{path.relative_to(root)}"] = path
+
+              files = [entry.filename for entry in archive.infolist() if not entry.is_dir()]
+              if sorted(files) != sorted(expected):
+                  raise SystemExit("Exported archive file list differs from Core source. Export it again.")
+              for name, path in expected.items():
+                  if archive.read(name) != path.read_bytes():
+                      raise SystemExit(f"Exported {name} differs from {path}. Export it again.")
+
               package = tomllib.loads(archive.read("backend/Cargo.toml").decode())["package"]
           version = package["version"]
           number = r"(?:0|[1-9][0-9]*)"

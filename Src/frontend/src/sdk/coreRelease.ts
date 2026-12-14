@@ -1,63 +1,94 @@
 import { gt, valid } from 'semver';
+import { z } from 'zod';
 
 const repository = 'Tomaxikz/Exensions-Core';
 const assetName = 'dev_tomaxikz_extensioncore.c7s.zip';
 const options = { credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-cache' } as const;
-type Asset = { name: string; digest: string; browser_download_url: string };
+
+const stableRelease = z.object({
+  tag_name: z.string(),
+  draft: z.literal(false),
+  prerelease: z.literal(false),
+  assets: z.array(
+    z.object({
+      name: z.string(),
+      browser_download_url: z.string(),
+      digest: z.string().nullish(),
+    }),
+  ),
+});
 
 export async function latestCore(signal?: AbortSignal) {
-  const response = await fetch('https://api.github.com/repos/' + repository + '/releases/latest', {
+  const response = await fetch(`https://api.github.com/repos/${repository}/releases/latest`, {
     ...options,
     signal,
   });
-  if (!response.ok) throw new Error('GitHub release check failed (' + response.status + ').');
-  const release = (await response.json()) as {
-    tag_name: string;
-    draft: boolean;
-    prerelease: boolean;
-    assets: Asset[];
-  };
+  if (!response.ok) {
+    throw new Error(`GitHub release check failed (HTTP ${response.status})`);
+  }
+
+  const result = stableRelease.safeParse(await response.json());
+  if (!result.success) {
+    throw new Error('GitHub returned an invalid stable Core release.');
+  }
+
+  const release = result.data;
   const version = valid(release.tag_name);
   const asset = release.assets.find((item) => item.name === assetName);
   const tag = encodeURIComponent(release.tag_name);
-  const url = 'https://github.com/' + repository + '/releases/download/' + tag + '/' + assetName;
-  if (
-    !version ||
-    release.draft ||
-    release.prerelease ||
-    asset?.browser_download_url !== url ||
-    !/^sha256:[a-f0-9]{64}$/.test(asset.digest)
-  ) {
+  const url = `https://github.com/${repository}/releases/download/${tag}/${assetName}`;
+  if (!version || asset?.browser_download_url !== url || !asset.digest || !/^sha256:[a-f0-9]{64}$/.test(asset.digest)) {
     throw new Error('The latest Core release has no verifiable extension archive.');
   }
+
   return { version, url, tag, digest: asset.digest };
 }
 
-export function newerCore(installed: string, latest: string) {
-  return !!valid(installed) && !!valid(latest) && gt(latest, installed);
+export function newerCore(installed: string | undefined, latest: string | undefined) {
+  const installedVersion = valid(installed);
+  const latestVersion = valid(latest);
+  if (!installedVersion || !latestVersion) {
+    return false;
+  }
+
+  return gt(latestVersion, installedVersion);
 }
 
 export async function downloadCore(release: Awaited<ReturnType<typeof latestCore>>) {
   let response: Response;
+
   try {
     response = await fetch(release.url, options);
-    if (!response.ok) throw new Error('Asset download failed');
+    if (!response.ok) {
+      throw new Error('Asset download failed');
+    }
   } catch {
     // GitHub release redirects can block browser CORS. The workflow publishes this exact tagged file.
     response = await fetch(
-      'https://raw.githubusercontent.com/' + repository + '/' + release.tag + '/Exported/' + assetName,
+      `https://raw.githubusercontent.com/${repository}/${release.tag}/Exported/${assetName}`,
       options,
     );
   }
-  if (!response.ok) throw new Error('Core archive download failed (' + response.status + ').');
+
+  if (!response.ok) {
+    throw new Error(`Core archive download failed (HTTP ${response.status})`);
+  }
+
   const bytes = await response.arrayBuffer();
-  // Web Crypto is unavailable on plain HTTP LAN panel origins.
-  const hex = globalThis.crypto?.subtle
-    ? Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (b) =>
-        b.toString(16).padStart(2, '0'),
-      ).join('')
-    : (await import('js-sha256')).sha256(bytes);
-  const digest = 'sha256:' + hex;
-  if (digest !== release.digest) throw new Error('Downloaded Core archive differs from the GitHub release asset.');
+  let hex: string;
+  if (globalThis.crypto?.subtle) {
+    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+    hex = Array.from(hash, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  } else {
+    // Web Crypto is unavailable on plain HTTP LAN panel origins.
+    const { sha256 } = await import('js-sha256');
+    hex = sha256(bytes);
+  }
+
+  const digest = `sha256:${hex}`;
+  if (digest !== release.digest) {
+    throw new Error('Core archive checksum does not match the GitHub release.');
+  }
+
   return new File([bytes], assetName, { type: 'application/zip' });
 }

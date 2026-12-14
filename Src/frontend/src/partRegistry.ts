@@ -1,4 +1,4 @@
-import type { PartSummary, Provided } from './sdk/parts';
+import type { PartSummary, Provided } from './sdk/parts.tsx';
 
 interface Entry {
   title: string;
@@ -6,20 +6,21 @@ interface Entry {
   users: Set<string>;
 }
 
-// Holds everything extensions offer to each other. Keys are `<owner package>/<name>/v<number>`.
 export class PartRegistry {
   private readonly entries = new Map<string, Entry>();
   private readonly listeners = new Set<() => void>();
   private version = 0;
 
   private entry(key: string, title?: string): Entry {
+    const label = title?.trim();
     let entry = this.entries.get(key);
     if (!entry) {
-      entry = { title: title?.trim() || key, providers: new Map(), users: new Set() };
+      entry = { title: label || key, providers: new Map(), users: new Set() };
       this.entries.set(key, entry);
-    } else if (title?.trim() && entry.title === key) {
-      entry.title = title.trim();
+    } else if (label && entry.title === key) {
+      entry.title = label;
     }
+
     return entry;
   }
 
@@ -35,17 +36,26 @@ export class PartRegistry {
   }
 
   provide(key: string, title: string | undefined, provider: Provided<unknown>): boolean {
-    if (typeof key !== 'string' || !key.trim()) return false;
-    if (typeof provider?.id !== 'string' || !provider.id.trim()) return false;
+    if (typeof key !== 'string' || !key.trim()) {
+      return false;
+    }
+    if (typeof provider?.id !== 'string' || !provider.id.trim()) {
+      return false;
+    }
+
     const entry = this.entry(key, title);
     const existing = entry.providers.get(provider.id);
-    if (existing) return existing.value === provider.value;
+    if (existing) {
+      return existing.value === provider.value;
+    }
+
     entry.providers.set(provider.id, {
       id: provider.id,
       label: typeof provider.label === 'string' && provider.label.trim() ? provider.label : provider.id,
       value: provider.value,
     });
     this.changed();
+
     return true;
   }
 
@@ -54,17 +64,25 @@ export class PartRegistry {
   }
 
   use(key: string, title: string | undefined, user: string): boolean {
-    if (typeof key !== 'string' || !key.trim() || typeof user !== 'string' || !user.trim()) return false;
+    if (typeof key !== 'string' || !key.trim()) {
+      return false;
+    }
+    if (typeof user !== 'string' || !user.trim()) {
+      return false;
+    }
+
     const entry = this.entry(key, title);
     if (!entry.users.has(user)) {
       entry.users.add(user);
       this.changed();
     }
+
     return true;
   }
 
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
+
     return () => this.listeners.delete(listener);
   }
 
@@ -73,11 +91,13 @@ export class PartRegistry {
   }
 
   describe(): PartSummary[] {
-    return Array.from(this.entries, ([key, entry]) => ({
+    const parts = Array.from(this.entries, ([key, entry]) => ({
       key,
       title: entry.title,
       providers: Array.from(entry.providers.values(), ({ id, label }) => ({ id, label })),
       users: Array.from(entry.users),
-    })).sort((a, b) => a.title.localeCompare(b.title));
+    }));
+
+    return parts.sort((a, b) => a.title.localeCompare(b.title));
   }
 }

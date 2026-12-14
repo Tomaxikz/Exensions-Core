@@ -6,106 +6,54 @@ import {
   faRotate,
   faTriangleExclamation,
 } from '@fortawesome/free-solid-svg-icons';
-import { Anchor, Badge, Button, Skeleton, Switch, Text, Title } from '@mantine/core';
+import { Anchor, Badge, Skeleton, Switch, Text, Title } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { axiosInstance, httpErrorToHuman } from '@/api/axios.ts';
+import Button from '@/elements/buttons/Button.tsx';
 import Card from '@/elements/data-display/Card.tsx';
 import Icon from '@/elements/data-display/Icon.tsx';
 import StatCard from '@/elements/data-display/StatCard.tsx';
 import { useAdminCan } from '@/plugins/usePermissions.ts';
 import { useToast } from '@/providers/ToastProvider.tsx';
-import { catalog, feedUrl } from './catalog';
-import { available, feedSchema } from './releases';
-import { CORE, published, type Registration } from './sdk/contract';
-import { CoreInstallButton } from './sdk/CoreInstallButton';
-import { latestCore, newerCore } from './sdk/coreRelease';
-import { health } from './sdk/inventory';
-import { useInventory } from './sdk/useInventory';
+import { feedSchema, feedUrl, managerInventory } from '../catalog.ts';
+import { CORE, type Registration } from '../sdk/contract.ts';
+import { CoreInstallButton } from '../sdk/CoreInstallButton.tsx';
+import { useCoreUpdate } from '../sdk/CoreUpdates.tsx';
+import { useInventory } from '../sdk/useInventory.ts';
 
 const flag = 'dedicated_admin_routes';
 
-export function Catalog() {
-  return (
-    <div className='grid gap-4 sm:grid-cols-2 xl:grid-cols-3'>
-      {catalog.map((item) => (
-        <Card key={item.id} px='lg' py='md'>
-          <div className='flex h-full flex-col gap-1'>
-            <Title order={5}>{item.name}</Title>
-            <Text size='sm'>{item.description}</Text>
-            <Text size='xs' c='dimmed' className='mt-auto pt-2'>
-              Needs {item.permissions}
-            </Text>
-            {published(item.source) && (
-              <Anchor size='sm' href={item.source} target='_blank' rel='noreferrer'>
-                Source and releases
-              </Anchor>
-            )}
-          </div>
-        </Card>
-      ))}
-    </div>
-  );
-}
-
 function stateColor(state: string) {
-  if (state === 'Ready') return 'green';
-  if (state === 'Startup failed' || state === 'Not installed') return 'red';
+  if (state === 'Ready') {
+    return 'green';
+  }
+  if (state === 'Startup failed' || state === 'Not installed') {
+    return 'red';
+  }
+
   return 'yellow';
 }
 
-function CoreCard({ installed }: { installed: string | undefined }) {
-  const { list, status, canRead, canManage } = useInventory();
-  const [checking, setChecking] = useState(false);
-  const latest = useQuery({
-    queryKey: ['tomaxikz', 'latest-core'],
-    queryFn: ({ signal }) => latestCore(signal),
-    enabled: canRead && !!installed,
-    staleTime: 15 * 60000,
-    refetchInterval: 3600000,
-    refetchOnMount: false,
-    refetchOnWindowFocus: false,
-    retry: 1,
-  });
-  const update = !!installed && !!latest.data && newerCore(installed, latest.data.version);
-  const state = list.data && health(CORE, list.data, status.data, true);
-  const canStage =
-    state === 'Ready' &&
-    canManage &&
-    !list.data?.managementDisabled &&
-    !!status.data &&
-    !status.data.isBuilding &&
-    !status.isError &&
-    !list.isError;
-  const line = latest.isError
-    ? 'Could not reach GitHub to check for updates.'
-    : !latest.data
-      ? 'Checking for updates…'
-      : update
-        ? 'Version ' + latest.data.version + ' is available.'
-        : 'You are on the latest release.';
-
-  async function check() {
-    setChecking(true);
-    await latest.refetch();
-    setChecking(false);
-  }
+function CoreCard({ queries }: { queries: ReturnType<typeof useInventory> }) {
+  const { status, canManage } = queries;
+  const { latest, update, canStage, message } = useCoreUpdate(queries, false);
 
   return (
     <Card px='lg' py='md'>
       <div className='flex flex-col gap-2'>
         <div className='flex items-center justify-between gap-2'>
           <Title order={5}>Extension Core</Title>
-          <Badge variant='outline' color={update ? 'yellow' : 'green'} className={latest.data ? '' : 'invisible'}>
+          <Badge variant='outline' color={update ? 'yellow' : 'green'} className={latest.isSuccess ? '' : 'invisible'}>
             {update ? 'Update available' : 'Up to date'}
           </Badge>
         </div>
         <Text size='sm' c='dimmed' className='min-h-5'>
-          {line}
+          {message}
         </Text>
         <div className='flex flex-wrap items-center gap-2'>
-          <Button variant='default' size='xs' loading={checking} onClick={() => void check()}>
+          <Button variant='default' size='xs' loading={latest.isFetching} onClick={() => void latest.refetch()}>
             Check for updates
           </Button>
           {update && canStage && (
@@ -132,8 +80,9 @@ function NavigationCard({ enabled }: { enabled: boolean }) {
   const [saving, setSaving] = useState(false);
   const { addToast } = useToast();
 
-  async function save(value: boolean) {
+  async function handleSave(value: boolean) {
     setSaving(true);
+
     try {
       await axiosInstance.put('/api/admin/extensions/dev.tomaxikz.extensioncore/settings', { [flag]: value });
       window.location.reload();
@@ -152,7 +101,7 @@ function NavigationCard({ enabled }: { enabled: boolean }) {
           description='Also show each extension as its own link in the admin sidebar.'
           checked={enabled}
           disabled={!canUpdate || saving}
-          onChange={(event) => void save(event.currentTarget.checked)}
+          onChange={(event) => void handleSave(event.currentTarget.checked)}
         />
       </div>
     </Card>
@@ -160,10 +109,12 @@ function NavigationCard({ enabled }: { enabled: boolean }) {
 }
 
 export function Home({ entries, enabled }: { entries: Registration[]; enabled: boolean }) {
-  const { list, status, canRead, canManage } = useInventory();
+  const queries = useInventory();
+  const { list, status, canRead, canManage } = queries;
+
   const feed = useQuery({
     queryKey: ['tomaxikz', 'releases', feedUrl],
-    enabled: canRead && published(feedUrl),
+    enabled: canRead,
     staleTime: 3600000,
     refetchInterval: 3600000,
     refetchOnMount: false,
@@ -171,55 +122,52 @@ export function Home({ entries, enabled }: { entries: Registration[]; enabled: b
     retry: 1,
     queryFn: async ({ signal }) => {
       const response = await fetch(feedUrl, { signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
-      if (!response.ok) throw new Error('Unable to download release feed.');
+      if (!response.ok) {
+        throw new Error('Unable to download release feed.');
+      }
+
       return feedSchema.parse(await response.json());
     },
   });
+
   const inventory = list.data;
   const loading = canRead && !inventory && !list.isError;
-  const known = [CORE, ...entries.map((e) => e.packageName ?? catalog.find((c) => c.slug === e.slug)?.id ?? '')];
-  const ids = new Set(
-    inventory
-      ? [...inventory.extensions, ...(status.data?.pendingExtensions ?? [])].map((e) => e.packageName)
-      : known.filter(Boolean),
-  );
-  const coreVersion = inventory?.extensions.find((e) => e.packageName === CORE)?.version;
-  const items = [...ids]
-    .flatMap((id) => {
-      const item = catalog.find((c) => c.id === id);
-      const entry = entries.find((e) => e.packageName === id || (!e.packageName && item?.slug === e.slug));
-      if (!item && !entry && !id.startsWith('dev.tomaxikz.') && !id.startsWith('com.tomaxikz.')) return [];
-      const extension = inventory?.extensions.find((e) => e.packageName === id);
-      const pending = status.data?.pendingExtensions.find((e) => e.packageName === id);
-      const state = inventory ? health(id, inventory, status.data, id === CORE || !!entry) : '';
-      const releases = id === CORE ? [] : (feed.data?.packages[id] ?? []);
-      const update =
-        extension &&
-        coreVersion &&
-        status.data &&
-        available(releases, extension.version, status.data.runningPanelVersion, coreVersion);
-      return [
-        {
-          id,
-          name: item?.name ?? entry?.name ?? extension?.metadataToml.name ?? id,
-          extension,
-          pending,
-          state,
-          update: update || undefined,
-        },
-      ];
-    })
-    .sort((a, b) => Number(b.id === CORE) - Number(a.id === CORE) || a.name.localeCompare(b.name));
+  const { items, coreVersion } = managerInventory(entries, inventory, status.data, feed.data?.packages);
   const ready = items.filter((item) => item.state === 'Ready').length;
-  const attention = items.length - ready;
+  const attention = items.filter((item) => item.state && item.state !== 'Ready').length;
   const updates = items.filter((item) => item.update).length;
-  const note = list.isError
-    ? 'Could not load the installed extensions.'
-    : status.isError
-      ? 'Pending rebuilds and update checks are not available on this panel.'
-      : feed.isError
-        ? 'The release feed could not be reached.'
-        : '';
+
+  let updateCount;
+  if (updates === 1) {
+    updateCount = '1 update';
+  } else if (updates > 1) {
+    updateCount = `${updates} updates`;
+  }
+
+  let note = '';
+  if (list.isError) {
+    note = 'Could not load the installed extensions.';
+  } else if (queries.issue === 'unsupported') {
+    note = 'This panel does not support web rebuilds.';
+  } else if (queries.issue === 'forbidden') {
+    note = 'The panel denied access to rebuild status.';
+  } else if (status.isError) {
+    note = 'Could not load rebuild status.';
+  } else if (feed.isError) {
+    note = 'The release feed could not be reached.';
+  }
+
+  function handleRefresh() {
+    if (list.isEnabled) {
+      void list.refetch();
+    }
+    if (status.isEnabled) {
+      void status.refetch();
+    }
+    if (feed.isEnabled) {
+      void feed.refetch();
+    }
+  }
 
   return (
     <div className='flex flex-col gap-4'>
@@ -231,7 +179,7 @@ export function Home({ entries, enabled }: { entries: Registration[]; enabled: b
           icon={faPuzzlePiece}
           label='Core version'
           value={coreVersion ?? 'Unknown'}
-          details={updates ? updates + (updates === 1 ? ' update' : ' updates') : null}
+          details={updateCount}
           loading={loading}
         />
       </div>
@@ -239,16 +187,7 @@ export function Home({ entries, enabled }: { entries: Registration[]; enabled: b
         <Card px='lg' py='md' className='xl:col-span-2'>
           <div className='flex items-center justify-between gap-2 pb-2'>
             <Title order={5}>Extensions</Title>
-            <Button
-              variant='subtle'
-              size='xs'
-              leftSection={<Icon icon={faRotate} />}
-              onClick={() => {
-                void list.refetch();
-                if (status.isEnabled) void status.refetch();
-                if (feed.isEnabled) void feed.refetch();
-              }}
-            >
+            <Button variant='subtle' size='xs' leftSection={<Icon icon={faRotate} />} onClick={handleRefresh}>
               Refresh
             </Button>
           </div>
@@ -257,7 +196,7 @@ export function Home({ entries, enabled }: { entries: Registration[]; enabled: b
               <div
                 key={id}
                 className='flex h-11 items-center gap-3 border-t border-(--mantine-color-default-border)'
-                title={state === 'Startup failed' ? inventory?.failed[id] : undefined}
+                title={state === 'Startup failed' ? inventory?.failed?.[id] : undefined}
               >
                 <span className='min-w-0 flex-1 truncate text-sm font-semibold'>{name}</span>
                 {update && (
@@ -299,7 +238,7 @@ export function Home({ entries, enabled }: { entries: Registration[]; enabled: b
           )}
         </Card>
         <div className='flex flex-col gap-4'>
-          <CoreCard installed={coreVersion} />
+          <CoreCard queries={queries} />
           <NavigationCard enabled={enabled} />
         </div>
       </div>

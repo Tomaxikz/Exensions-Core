@@ -58,20 +58,20 @@ async fn update(
     shared::Payload(input): shared::Payload<Settings>,
 ) -> ApiResponseResult {
     permissions.has_admin_permission("settings.update")?;
-    let enabled = input.dedicated_admin_routes;
-    let mut settings = state.settings.get_mut().await?;
-    *settings.find_mut_extension_settings::<Settings>()? = input;
-    settings.save().await?;
+    {
+        let mut settings = state.settings.get_mut().await?;
+        settings
+            .find_mut_extension_settings::<Settings>()?
+            .dedicated_admin_routes = input.dedicated_admin_routes;
+        settings.save().await?;
+    }
     activity
         .log(
             "dev.tomaxikz.extensioncore:settings.update",
-            serde_json::json!({ KEY: enabled }),
+            serde_json::json!(input),
         )
         .await;
-    ApiResponse::new_serialized(Settings {
-        dedicated_admin_routes: enabled,
-    })
-    .ok()
+    ApiResponse::new_serialized(input).ok()
 }
 
 #[derive(Default)]

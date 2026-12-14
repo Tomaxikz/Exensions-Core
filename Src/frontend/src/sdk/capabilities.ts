@@ -1,7 +1,7 @@
 import type { ComponentType } from 'react';
 import type { ExtensionContext } from 'shared';
 import type { FileEditorStringContentProps } from 'shared/src/registries/pages/server/files';
-import { CORE } from './contract';
+import { findCore } from './contract.ts';
 
 export interface Provider {
   readonly id: string;
@@ -22,8 +22,13 @@ export const FILE_EDITOR_CAPABILITY: Capability<FileEditorProvider> = {
   key: 'dev.tomaxikz.filetools/file-editor/v1',
   accepts(provider): provider is FileEditorProvider {
     const editor = provider as Partial<FileEditorProvider>;
-    return typeof editor.label === 'string' && !!editor.label.trim() &&
-      typeof editor.matches === 'function' && typeof editor.component === 'function';
+
+    return (
+      typeof editor.label === 'string' &&
+      !!editor.label.trim() &&
+      typeof editor.matches === 'function' &&
+      typeof editor.component === 'function'
+    );
   },
 };
 
@@ -32,16 +37,20 @@ interface CoreCapabilities {
   getCapabilitiesV1(key: string): Provider[];
 }
 
-function findCore(ctx: ExtensionContext) {
-  return ctx.extensions.find(ext => ext.packageName === CORE) as Partial<CoreCapabilities> | undefined;
-}
+export function registerCapability<T extends Provider>(
+  ctx: ExtensionContext,
+  capability: Capability<T>,
+  provider: T,
+): boolean {
+  if (!capability.accepts(provider)) {
+    return false;
+  }
 
-export function registerCapability<T extends Provider>(ctx: ExtensionContext, capability: Capability<T>, provider: T): boolean {
-  if (!capability.accepts(provider)) return false;
-  return findCore(ctx)?.registerCapabilityV1?.(capability.key, provider) ?? false;
+  return findCore<CoreCapabilities>(ctx)?.registerCapabilityV1?.(capability.key, provider) ?? false;
 }
 
 export function getCapabilities<T extends Provider>(ctx: ExtensionContext, capability: Capability<T>): T[] {
-  const providers = findCore(ctx)?.getCapabilitiesV1?.(capability.key) ?? [];
+  const providers = findCore<CoreCapabilities>(ctx)?.getCapabilitiesV1?.(capability.key) ?? [];
+
   return providers.filter(capability.accepts);
 }

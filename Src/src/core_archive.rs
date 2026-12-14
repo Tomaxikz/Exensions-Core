@@ -13,6 +13,8 @@ const RELEASE: &str = "https://api.github.com/repos/Tomaxikz/Exensions-Core/rele
 const DOWNLOAD: &str = "https://github.com/Tomaxikz/Exensions-Core/releases/download";
 const ARCHIVE: &str = "dev_tomaxikz_extensioncore.c7s.zip";
 
+const MAX_ARCHIVE_BYTES: usize = 64 * 1024 * 1024;
+
 #[derive(Deserialize)]
 struct Release {
     tag_name: String,
@@ -54,14 +56,18 @@ async fn download(state: GetState, permissions: GetPermissionManager) -> ApiResp
     let asset = release
         .assets
         .iter()
-        .find(|a| a.name == ARCHIVE)
+        .find(|asset| asset.name == ARCHIVE)
         .ok_or_else(|| ApiResponse::error("The latest Core release has no extension archive."))?;
-    let expected = asset
+    let checksum = asset
         .digest
         .as_deref()
-        .and_then(|s| s.strip_prefix("sha256:"))
+        .and_then(|digest| digest.strip_prefix("sha256:"))
         .ok_or_else(|| ApiResponse::error("Missing Core release checksum."))?;
-    if asset.size == 0 || asset.size > 64 * 1024 * 1024 {
+    let mut expected = [0; 32];
+    hex::decode_to_slice(checksum, &mut expected)
+        .map_err(|_| ApiResponse::error("Invalid Core release checksum."))?;
+
+    if !(1..=MAX_ARCHIVE_BYTES).contains(&asset.size) {
         return Err(ApiResponse::error("Unexpected Core archive size."));
     }
     let mut response = state
@@ -79,7 +85,12 @@ async fn download(state: GetState, permissions: GetPermissionManager) -> ApiResp
         }
         bytes.extend_from_slice(&chunk);
     }
-    if bytes.len() != asset.size || hex::encode(Sha256::digest(&bytes)) != expected {
+    if bytes.len() != asset.size {
+        return Err(ApiResponse::error(
+            "Core archive is shorter than the published size.",
+        ));
+    }
+    if Sha256::digest(&bytes)[..] != expected {
         return Err(ApiResponse::error(
             "Core archive failed release checksum verification.",
         ));
